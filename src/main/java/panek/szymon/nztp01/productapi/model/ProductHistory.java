@@ -1,5 +1,6 @@
 package panek.szymon.nztp01.productapi.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -15,10 +16,15 @@ public class ProductHistory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Klucz obcy do produktu, którego zmiana dotyczy
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
+    @JsonIgnore
     private Product product;
+
+    @Transient
+    private Long productId;
+
+
 
     @Column(nullable = false)
     private LocalDateTime changeDate = LocalDateTime.now();

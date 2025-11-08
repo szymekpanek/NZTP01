@@ -8,13 +8,12 @@ import panek.szymon.nztp01.productapi.exception.ProductValidationException;
 import panek.szymon.nztp01.productapi.mapper.ProductMapper;
 import panek.szymon.nztp01.productapi.model.Product;
 import panek.szymon.nztp01.productapi.model.ProductCategory;
-import panek.szymon.nztp01.productapi.model.ProductHistory; // Import dla historii
-import panek.szymon.nztp01.productapi.repository.ProductHistoryRepository; // Import Repozytorium Historii
+import panek.szymon.nztp01.productapi.model.ProductHistory;
+import panek.szymon.nztp01.productapi.repository.ProductHistoryRepository;
 import panek.szymon.nztp01.productapi.repository.ProductRepository;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 
 @Service
 public class ProductService {
@@ -34,6 +33,7 @@ public class ProductService {
         List<Product> products = productRepository.findAll();
         return productMapper.toResponseDtoList(products);
     }
+
 
     public List<ProductHistory> getAllHistory() {
         return productHistoryRepository.findAll();
@@ -63,39 +63,41 @@ public class ProductService {
         Product existingProduct = productRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Product not found with id: " + id));
 
+        String oldName = existingProduct.getName();
+        Double oldPrice = existingProduct.getPrice();
+        Integer oldQuantity = existingProduct.getQuantity();
 
-        if (!existingProduct.getName().equals(dto.getName())) {
-            Optional<Product> productWithSameName = productRepository.findByName(dto.getName());
-            if (productWithSameName.isPresent() && !productWithSameName.get().getId().equals(id)) {
-                throw new ProductValidationException("name", "Product with this name already exists.");
-            }
-
-            logChange(existingProduct, "name", existingProduct.getName(), dto.getName());
+        if (dto.getName() != null && !oldName.equals(dto.getName())) {
+            productRepository.findByName(dto.getName())
+                    .filter(p -> !p.getId().equals(id))
+                    .ifPresent(p -> {
+                        throw new ProductValidationException("name", "Product with this name already exists.");
+                    });
+            logChange(existingProduct, "name", oldName, dto.getName());
             existingProduct.setName(dto.getName());
         }
 
-
-        validatePrice(dto.getCategory(), dto.getPrice());
-
-
-        if (!existingProduct.getPrice().equals(dto.getPrice())) {
-            logChange(existingProduct, "price", existingProduct.getPrice().toString(), dto.getPrice().toString());
-            existingProduct.setPrice(dto.getPrice());
+        if (dto.getPrice() != null) {
+            validatePrice(dto.getCategory(), dto.getPrice());
+            if (Double.compare(oldPrice, dto.getPrice()) != 0) {
+                logChange(existingProduct, "price",
+                        String.format(Locale.US, "%.2f", oldPrice),
+                        String.format(Locale.US, "%.2f", dto.getPrice()));
+                existingProduct.setPrice(dto.getPrice());
+            }
         }
 
-
-        if (!existingProduct.getQuantity().equals(dto.getQuantity())) {
-            logChange(existingProduct, "quantity", existingProduct.getQuantity().toString(), dto.getQuantity().toString());
+        if (dto.getQuantity() != null && !oldQuantity.equals(dto.getQuantity())) {
+            logChange(existingProduct, "quantity", oldQuantity.toString(), dto.getQuantity().toString());
             existingProduct.setQuantity(dto.getQuantity());
         }
 
-
         existingProduct.setCategory(dto.getCategory());
-
 
         Product updatedProduct = productRepository.save(existingProduct);
         return productMapper.toResponseDto(updatedProduct);
     }
+
 
     @Transactional
     public void deleteProduct(Long id) {
@@ -116,9 +118,12 @@ public class ProductService {
         }
     }
 
+
     private void logChange(Product product, String field, String oldVal, String newVal) {
+
         if (oldVal == null || !oldVal.equals(newVal)) {
             ProductHistory history = new ProductHistory(product, field, oldVal, newVal);
+            System.out.println("Checkpoint");
             productHistoryRepository.save(history);
         }
     }
